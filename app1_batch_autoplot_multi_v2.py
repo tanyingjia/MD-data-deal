@@ -3,6 +3,7 @@ import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
 import matplotlib.colors as mcolors
+from matplotlib.ticker import MultipleLocator
 import seaborn as sns
 from pathlib import Path
 import re
@@ -171,6 +172,13 @@ def apply_spines(ax, show_top, show_right):
     ax.spines['top'].set_visible(show_top)
     ax.spines['right'].set_visible(show_right)
 
+def apply_tick_intervals(ax, x_interval=None, y_interval=None):
+    if x_interval is not None and x_interval > 0:
+        ax.xaxis.set_major_locator(MultipleLocator(x_interval))
+    if y_interval is not None and y_interval > 0:
+        ax.yaxis.set_major_locator(MultipleLocator(y_interval))
+
+
 # ==========================================
 # 3. 增强版下载与暂存 UI
 # ==========================================
@@ -232,7 +240,17 @@ def page_export_center():
     cols = st.columns(3)
     for i, (name, data) in enumerate(st.session_state.plot_gallery.items()):
         with cols[i % 3]:
-            st.image(data, caption=name, use_container_width=True)
+            is_image = name.lower().endswith(('.png', '.jpg', '.jpeg', '.bmp', '.tif', '.tiff'))
+            if is_image:
+                try:
+                    st.image(data, caption=name, use_container_width=True)
+                except Exception as e:
+                    st.error(f"❌ Error displaying {name}")
+            else:
+                # 2. 如果是 PDF/EPS 等矢量图，显示提示信息代替图片
+                # 获取扩展名
+                ext = name.split('.')[-1].upper() if '.' in name else "FILE"
+                st.info(f"📄 **{ext} File**\n\n{name}\n\n(Preview unavailable for vector formats)")
             if st.button(f"Remove {i}", key=f"rm_{i}"):
                 del st.session_state.plot_gallery[name]
                 st.rerun()
@@ -362,6 +380,10 @@ def page_gmx(all_files):
         y_scale = sc2.number_input("Y Scale", value=1.0)
         smooth = sc3.slider("Smooth", 0, 100, 0)
 
+        tc1, tc2 = st.columns(2)
+        x_tick_interval = tc1.number_input("X Tick Interval (0=Auto)", min_value=0.0, value=0.0, step=0.1)
+        y_tick_interval = tc2.number_input("Y Tick Interval (0=Auto)", min_value=0.0, value=0.0, step=0.1)
+
         cc1, cc2, cc3, cc4 = st.columns(4)
         f_w = cc1.slider("Width", 4.0, 15.0, 8.0)
         f_h = cc2.slider("Height", 3.0, 10.0, 5.0)
@@ -395,7 +417,12 @@ def page_gmx(all_files):
 
         ax.set_xlabel(custom_xlabel or "X")
         ax.set_ylabel(custom_ylabel or "Y")
-        ax.legend()
+        apply_tick_intervals(
+            ax,
+            x_tick_interval if x_tick_interval > 0 else None,
+            y_tick_interval if y_tick_interval > 0 else None,
+        )
+        ax.legend(loc='upper right')
         apply_spines(ax, s_top, s_right)
         st.pyplot(fig)
         show_enhanced_download_ui(fig, "gmx_line")
@@ -719,6 +746,8 @@ def page_batch_auto_plot(all_files, cfg: dict):
                 x_scale = float(task.get("x_scale", _cfg_get(cfg, "gmx_line.x_scale", 1.0)))
                 y_scale = float(task.get("y_scale", _cfg_get(cfg, "gmx_line.y_scale", 1.0)))
                 smooth = int(task.get("smooth", _cfg_get(cfg, "gmx_line.smooth", 0)))
+                x_tick_interval = float(task.get("x_tick_interval", _cfg_get(cfg, "gmx_line.x_tick_interval", 0.0)))
+                y_tick_interval = float(task.get("y_tick_interval", _cfg_get(cfg, "gmx_line.y_tick_interval", 0.0)))
                 xlabel = task.get("xlabel", _cfg_get(cfg, "gmx_line.xlabel", "X"))
                 ylabel = task.get("ylabel", _cfg_get(cfg, "gmx_line.ylabel", "Y"))
                 f_w = float(task.get("fig_w", _cfg_get(cfg, "gmx_line.fig_w", 8.0)))
